@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>City Weather</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script type="module" src="./weather.js"></script>
+</head>
+<body>
+<iframe class="weather-wallpaper" src="{{ url_for('static', filename='weather-wallpaper.html', weather=weather.wallpaper if weather else 'cloudy', night=1 if weather and weather.night else 0) }}"
+        title="Animated weather background" aria-hidden="true" tabindex="-1"></iframe>
+<main>
+  <header>
+    <h1>City Weather</h1>
+    <p>Check the current temperature and wind before you head out.</p>
+  </header>
+  <form action="{{ url_for('weather') }}" method="get">
+    <label id="city-label" for="city">City</label>
+    <div class="controls">
+      <input id="city-search" type="search" list="city-suggestions" autocomplete="off"
+             placeholder="Search for a city" hidden>
+      <datalist id="city-suggestions"></datalist>
+      <select id="city" name="city" required>
+        <option value="" {% if not selected %}selected{% endif %}>Choose a city</option>
+        {% for key, name, search in cities %}
+        <option value="{{ key }}" data-search="{{ search }}" {% if key == selected %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">Show weather</button>
+    </div>
+  </form>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if weather %}
+  <section aria-labelledby="reading">
+    <h2 id="reading">{{ weather.city }}</h2>
+    <p class="temperature">{{ weather.temperature }} {{ weather.temperature_unit }}</p>
+    <p class="condition">{{ weather.condition }}</p>
+    <dl>
+      <div><dt>Wind speed</dt><dd>{{ weather.wind_speed }} {{ weather.wind_speed_unit }}</dd></div>
+    </dl>
+    <p>Data time <time datetime="{{ weather.data_time }}Z">{{ weather.data_time | replace('T', ' ') }} UTC</time></p>
+  </section>
+  {% endif %}
+  {% if weather %}
+  <section class="hourly" aria-labelledby="hourly-heading">
+    <h2 id="hourly-heading">Hourly forecast</h2>
+    {% if weather.forecast %}
+    <div class="hourly-scroll" tabindex="0" role="region" aria-label="Next 24 hours in city local time">
+      <div class="hourly-strip" style="width: {{ weather.forecast | length * 88 }}px">
+        <ol class="hourly-list">
+          {% for row in weather.forecast %}
+          <li>
+            <time datetime="{{ row.time.isoformat() }}" title="{{ row.time.strftime('%a %d %b, %H:%M') }}">{{ 'Now' if row.now else row.time.strftime('%H:%M') }}</time>
+            <span class="hourly-icon" role="img" aria-label="{{ row.condition }}" title="{{ row.condition }}">{{ row.icon }}</span>
+            <strong>{% if row.temperature is not none %}{{ row.temperature | round | int }}°{% else %}{{ row.condition }}{% endif %}</strong>
+          </li>
+          {% endfor %}
+        </ol>
+        <svg class="hourly-trend" viewBox="0 0 {{ weather.forecast | length * 88 }} 44" aria-hidden="true">
+          <polyline points="{% for x, y in weather.trend %}{{ x }},{{ y }} {% endfor %}"/>
+          {% for x, y in weather.trend %}<circle cx="{{ x }}" cy="{{ y }}" r="3"/>{% endfor %}
+        </svg>
+      </div>
+    </div>
+    {% else %}
+    <p class="hourly-unavailable">Hourly forecast is currently unavailable.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% if weather %}
+  <div class="environment-grid" role="group" aria-label="Weather and air conditions">
+    {% for label, value, detail, tone in weather.environment %}
+    <div class="environment-card">
+      <h3>{{ label }}</h3>
+      <p class="environment-value tone-{{ tone }}">{{ value }}</p>
+      {% if detail %}<p class="environment-detail">{{ detail }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if weather %}
+  <section class="daily-forecast" aria-labelledby="daily-heading">
+    <h2 id="daily-heading">Daily forecast</h2>
+    {% if weather.daily_forecast %}
+    <table>
+      <thead>
+        <tr><th scope="col">Day</th><th scope="col">Precip.</th><th scope="col">Weather</th><th scope="col">High</th><th scope="col">Low</th></tr>
+      </thead>
+      <tbody>
+        {% for row in weather.daily_forecast %}
+        <tr{% if loop.first %} class="daily-yesterday"{% endif %}>
+          <th scope="row"><time datetime="{{ row.date.isoformat() }}" title="{{ row.date.strftime('%A %d %B') }}">{{ row.label }}</time></th>
+          <td class="daily-chance">{% if row.chance is not none %}{{ row.chance | round | int }}%{% else %}—{% endif %}</td>
+          <td class="daily-icons">{% for icon, condition in row.icons %}<span role="img" aria-label="{{ condition }}" title="{{ condition }}">{{ icon }}</span>{% else %}—{% endfor %}</td>
+          <td class="daily-high">{% if row.high is not none %}{{ row.high | round | int }}°{% else %}—{% endif %}</td>
+          <td class="daily-low">{% if row.low is not none %}{{ row.low | round | int }}°{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="hourly-unavailable">Daily forecast is currently unavailable.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% if weather and weather.clothing %}
+  <section class="clothing-advice" aria-labelledby="clothing-heading">
+    <h2 id="clothing-heading">What to wear</h2>
+    <div class="clothing-content">
+      <figure class="clothing-photo" aria-hidden="true">
+        <div class="outfit-picture outfit-{{ weather.clothing.image }}"></div>
+      </figure>
+      <div class="clothing-copy">
+      <p class="clothing-temperature">{{ weather.clothing.temperature_label }} {{ weather.clothing.temperature | round | int }}°C</p>
+      <p class="clothing-outfit">{{ weather.clothing.outfit }}</p>
+      {% if weather.clothing.extras %}
+      <ul>{% for tip in weather.clothing.extras %}<li>{{ tip }}</li>{% endfor %}</ul>
+      {% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+  {% if selected %}
+  <nav aria-label="Weather actions">
+    <a href="{{ url_for('weather', city=selected) }}">Refresh weather</a>
+    <a href="{{ url_for('weather_api', city=selected) }}">View JSON</a>
+  </nav>
+  {% endif %}
+  <footer>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>{% if weather %}. Air quality and pollen data by <a href="https://atmosphere.copernicus.eu/">CAMS</a>{% endif %}</footer>
+</main>
+<script>
+function setupCitySearch() {
+  const search = document.querySelector('#city-search');
+  const city = document.querySelector('#city');
+  const suggestions = document.querySelector('#city-suggestions');
+  const normalize = text => text.toLowerCase().replace(/ё/g, 'е').replace(/[\s-]+/g, ' ').trim();
+  const entries = [...city.options].slice(1).map(option => ({
+    key: option.value,
+    label: option.textContent.trim(),
+    terms: normalize(option.dataset.search)
+  }));
+  for (const entry of entries) {
+    const option = document.createElement('option');
+    option.value = entry.label;
+    option.label = entry.terms;
+    suggestions.append(option);
+  }
+
+  search.value = entries.find(entry => entry.key === city.value)?.label ?? '';
+  city.hidden = true;
+  city.required = false;
+  search.hidden = false;
+  search.required = true;
+  document.querySelector('#city-label').htmlFor = search.id;
+  search.addEventListener('input', () => search.setCustomValidity(''));
+  city.form.addEventListener('submit', event => {
+    const query = normalize(search.value);
+    const exact = entries.find(entry => normalize(entry.label) === query);
+    const matches = exact ? [exact] : entries.filter(entry =>
+      query.split(' ').every(word => entry.terms.includes(word)));
+    if (matches.length === 1) {
+      city.value = matches[0].key;
+      return;
+    }
+    event.preventDefault();
+    search.setCustomValidity(matches.length ? 'Select a city from the suggestions.' : 'No matching city.');
+    search.reportValidity();
+  });
+}
+setupCitySearch();
+document.addEventListener('weather-page-rendered', setupCitySearch);
+</script>
+</body>
+</html>
